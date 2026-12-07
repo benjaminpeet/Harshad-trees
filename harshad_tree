@@ -1,0 +1,76 @@
+# harshad_tree.sage
+#
+# Computes the tree T_b(a0) of all Harshad sequences starting at a0 in base b,
+# level by level. A child of m is m*r with r >= 2 and digit_sum(m*r) = r.
+#
+# Accompanies: B. Peet, M. Pena, I. Rivera, S. Rivera and N. Wegeleben,
+# "On termination of digit-sum quotient sequences for varying a_0 and base b".
+#
+# Use in Sage:
+#     load("harshad_tree.sage")
+#     tree(1, 10)                   # T_10(1): finite, height 440, 15095 vertices
+#     tree(1, 30, max_depth=1000)   # base 30 has height 520
+#     tree(1, 7, max_level=50000)   # an open case: stops at the limit
+#
+# tree() returns a dictionary with the result, and also prints it.
+# "finite" is a proof that every sequence from a0 terminates (by Konig's lemma,
+# since each vertex has finitely many children). "undecided" only means the
+# search stopped at a limit; it says nothing either way.
+ 
+ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
+ 
+def digit_sum(x, b):
+    """Sum of the base-b digits of x."""
+    if b <= 36:
+        t = ZZ(x).str(b)                      # conversion done by GMP: fast
+        return sum(i * t.count(ALPHABET[i]) for i in range(1, b))
+    return sum(ZZ(x).digits(b))               # bases above 36
+ 
+def children(m, b):
+    """All children of m in T_b: the numbers m*r with r >= 2 and digit_sum(m*r) = r."""
+    D = ZZ(m).ndigits(b)                      # number of base-b digits of m
+    L = 1                                     # smallest L >= 1 with b^(L-1) > (b-1)(D+L)
+    while b^(L - 1) <= (b - 1)*(D + L):
+        L += 1                                # every multiplier r has fewer than L digits
+    s = (b - 1) // gcd(m - 1, b - 1)          # every multiplier r is a multiple of s
+    kids = []
+    for r in range(s, (b - 1)*(D + L) + 1, s):
+        if r == 1:                            # multiplier 1 is not allowed
+            continue
+        if digit_sum(m*r, b) == r:
+            kids.append(m*r)
+    return kids
+ 
+def tree(a0, b, max_depth=500, max_level=100000, verbose=True):
+    """Compute T_b(a0) level by level until a level is empty or a limit is reached."""
+    a0, b = ZZ(a0), ZZ(b)
+    if b < 2 or a0 < 1:
+        raise ValueError("need b >= 2 and a0 >= 1")
+    total = 1                                 # count the root
+    level = [a0]
+    n = 0
+    while True:
+        next_level = []
+        for m in level:
+            next_level.extend(children(m, b))
+        if not next_level:
+            result = {"status": "finite", "height": n, "vertices": total,
+                      "max_digits_deepest_level": max(ZZ(m).ndigits(b) for m in level)}
+            if verbose:
+                print("T_%s(%s) is finite with height %s" % (b, a0, n))
+                print("The total number of vertices is: %s" % total)
+                print("The largest number at the deepest level has %s base-%s digits"
+                      % (result["max_digits_deepest_level"], b))
+            return result
+        total += len(next_level)
+        n += 1
+        if verbose:
+            print(n, len(next_level))
+        if n >= max_depth or len(next_level) > max_level:
+            result = {"status": "undecided", "depth_reached": n, "vertices_so_far": total}
+            if verbose:
+                print("T_%s(%s) is undecided" % (b, a0))
+                print("Stopped at depth %s with %s vertices so far" % (n, total))
+            return result
+        level = next_level
+ 
