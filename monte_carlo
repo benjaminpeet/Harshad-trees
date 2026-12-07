@@ -1,0 +1,81 @@
+# monte_carlo.sage
+#
+# Monte Carlo test of the heuristic model (Table 3 of the paper).
+#
+# For a base b, a residue class c modulo b-1 and a number of digits d, we pick
+# T random d-digit integers m with m = c (mod b-1) and non-zero last digit,
+# and count the solutions x >= 2 of digit_sum(m*x) = x, i.e. the children of m.
+# The model predicts that the mean number of children is gcd(c-1, b-1).
+#
+# Accompanies: B. Peet, M. Pena, I. Rivera, S. Rivera and N. Wegeleben,
+# "On termination of digit-sum quotient sequences for varying a_0 and base b".
+#
+# Use in Sage:
+#     load("monte_carlo.sage")
+#     monte_carlo(10, 0, 40, 20000)      # one row: b, c, d, T
+#     run_table()                        # every row of Table 3
+#
+# With a fixed seed the results are reproducible; different seeds give results
+# that agree to within a few standard errors.
+
+ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+def digit_sum(x, b):
+    """Sum of the base-b digits of x."""
+    if b <= 36:
+        t = ZZ(x).str(b)
+        return sum(i * t.count(ALPHABET[i]) for i in range(1, b))
+    return sum(ZZ(x).digits(b))
+
+def count_children(m, b):
+    """Number of x >= 2 with digit_sum(m*x) = x (same search as in harshad_tree.sage)."""
+    D = ZZ(m).ndigits(b)
+    L = 1                                     # smallest L >= 1 with b^(L-1) > (b-1)(D+L)
+    while b^(L - 1) <= (b - 1)*(D + L):
+        L += 1
+    s = (b - 1) // gcd(m - 1, b - 1)          # every solution x is a multiple of s
+    count = 0
+    for x in range(s, (b - 1)*(D + L) + 1, s):
+        if x == 1:
+            continue
+        if digit_sum(m*x, b) == x:
+            count += 1
+    return count
+
+def random_in_class(b, d, c):
+    """A random d-digit integer m with m = c (mod b-1) and non-zero last digit."""
+    N = b - 1
+    while True:
+        m = ZZ.random_element(b^(d - 1), b^d)
+        m = m - ((m - c) % N)                 # move down into the class c
+        if m >= b^(d - 1) and m % b != 0:
+            return m
+
+def monte_carlo(b, c, d, T, seed=1):
+    """Sample T numbers and report the mean number of children with its standard error."""
+    b, c, d = ZZ(b), ZZ(c), ZZ(d)
+    if b < 3 or d < 2 or T < 2:
+        raise ValueError("need b >= 3, d >= 2 and T >= 2")
+    set_random_seed(seed)
+    total = 0
+    total_sq = 0
+    for t in range(T):
+        k = count_children(random_in_class(b, d, c), b)
+        total += k
+        total_sq += k^2
+    mean = float(total) / T
+    variance = float(total_sq) / T - mean^2
+    std_error = sqrt(variance / T)
+    predicted = gcd(c - 1, b - 1)
+    print("b=%s  c=%s  d=%s  T=%s  predicted %s  measured %.3f +- %.3f"
+          % (b, c, d, T, predicted, mean, std_error))
+    return {"predicted": predicted, "mean": mean, "std_error": float(std_error)}
+
+def run_table():
+    """The rows of Table 3, with the sample sizes used in the paper."""
+    rows = [(7, 0, 40, 100000), (7, 0, 160, 10000),
+            (10, 0, 20, 200000), (10, 0, 40, 100000), (10, 0, 80, 40000), (10, 0, 160, 10000),
+            (17, 0, 40, 100000), (17, 0, 160, 10000),
+            (31, 0, 40, 1500),
+            (7, 3, 60, 2000), (7, 4, 60, 2000), (31, 6, 40, 1500), (31, 16, 40, 1000)]
+    return [monte_carlo(b, c, d, T) for (b, c, d, T) in rows]
